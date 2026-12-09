@@ -5,8 +5,8 @@ use super::*;
 use exact_runner::Value;
 
 /// `menu` keeps itself open: Kept (checkable), Refused (`false`), Hides (hides
-/// the menu), Opens (opens `sub`) and Drops (removes the menu). `plain`
-/// says nothing: Unsaid, and Row kept (`true`).
+/// the menu), Link, Opens (opens `sub`, which says nothing) and Drops (removes
+/// the menu). `plain` says nothing: Unsaid, and Row kept (`true`).
 const APP: &str = r#"component App
   state kept = false
   state said = "nothing"
@@ -33,6 +33,8 @@ const APP: &str = r#"component App
             text "Refused"
           button press=say popovertarget="menu" popovertargetaction="hide" testId="hides"
             text "Hides"
+          link href="/help" press=say testId="link"
+            text "Link"
           button press=say popovertarget="sub" testId="opens"
             text "Opens"
           button press=drop testId="drops"
@@ -106,13 +108,17 @@ fn choose(p: &mut Presenter<()>, name: &str) {
         p.surface_tool(serial, action, (x + w / 2.0, y + h / 2.0), 1, 0.0);
     }
     p.run_commands(|| ());
-    p.sync_surface();
 }
 
 fn checked(p: &Presenter<()>, name: &str) -> bool {
     let node = id(p, name);
     let shown = p.surface().expect("a surface is open");
-    shown.plan.rows().find(|row| row.node == node).unwrap().checked
+    shown
+        .plan
+        .rows()
+        .find(|row| row.node == node)
+        .unwrap()
+        .checked
 }
 
 fn said(p: &Presenter<()>) -> Option<&Value> {
@@ -147,13 +153,29 @@ fn a_row_of_a_menu_that_says_nothing_keeps_it_open_by_its_own_attribute() {
 }
 
 #[test]
-fn rows_that_refuse_hide_or_open_something_close_the_menu() {
-    for (row, then) in [("refused", None), ("hides", None), ("opens", Some("sub"))] {
+fn rows_that_refuse_hide_follow_a_link_or_open_something_close_the_menu() {
+    for (row, then) in [
+        ("refused", None),
+        ("hides", None),
+        ("link", None),
+        ("opens", Some("sub")),
+    ] {
         let mut p = windowed();
         invoke(&mut p, "open-menu");
         choose(&mut p, row);
         assert_eq!(open(&p).as_deref(), then, "{row}");
+        assert_eq!(said(&p), Some(&Value::str("said")), "{row}");
     }
+}
+
+#[test]
+fn a_menus_value_does_not_reach_the_submenu_its_row_opens() {
+    let mut p = windowed();
+    invoke(&mut p, "open-menu");
+    choose(&mut p, "opens");
+    assert_eq!(open(&p).as_deref(), Some("sub"));
+    choose(&mut p, "sub-row");
+    assert_eq!(open(&p), None);
 }
 
 #[test]
@@ -189,14 +211,13 @@ fn enter_on_a_kept_row_keeps_the_menu_open_and_the_focus_on_the_row() {
     assert_eq!(focused(&p), id(&p, "kept"));
     p.surface_tool(serial, event::ENTER, (0., 0.), 0, 2.);
     p.run_commands(|| ());
-    p.sync_surface();
     assert_eq!(open(&p).as_deref(), Some("menu"));
     assert_eq!(focused(&p), id(&p, "kept"));
     assert!(checked(&p, "kept"));
 }
 
-/// Desktop Linux paints its menus over the page; Windows' `MenuFlyout`
-/// closes at every pick.
+/// Desktop Linux paints its menus over the page; on Windows a pick closes
+/// the menu, as WinUI's `MenuFlyout` does.
 #[test]
 fn a_menu_over_a_desktop_page_stays_open_except_on_windows() {
     let mut p = boot();

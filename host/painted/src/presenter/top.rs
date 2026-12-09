@@ -757,9 +757,6 @@ impl<D: DataSource> Presenter<D> {
         }
     }
 
-    /// A person chose row `index`: the surface closes, then the row's
-    /// `press` runs (an alert's cancel has none), then the menu it opens,
-    /// where it opens one, takes the first one's place.
     /// A point of the open surface's own space in the page's, where its
     /// row's `MouseEvent` has `clientX`/`clientY` (LLP 1021 D2).
     /// Its frame is in the window's pixels, the rest in points.

@@ -7023,8 +7023,9 @@ updates the open menu in place: its checks, titles and subtitles, rows that come
 and an open submenu's header. Two UIKit limits apply on iOS: a row that hides only its
 submenu closes the whole menu, and a bar button's menu closes when the button's image
 changes. A long-press menu that a hardware keyboard's menu key opens is an edit menu,
-which UIKit cannot update, so it closes at every pick. Android and Linux keep the menu
-open the same way and redraw it after each pick, except a status item's menu, which closes.
+which UIKit cannot update, so it closes at every pick. Android and Linux also keep the
+menu open and redraw it after each pick; there a row with any `commandfor` or
+`popovertarget` closes it.
 The web already keeps a menu open until a row hides it. macOS, tvOS and Windows close the
 menu at every pick, and it shows the new checks when it opens again.
 
