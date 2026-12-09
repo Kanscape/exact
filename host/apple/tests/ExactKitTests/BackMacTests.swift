@@ -1373,27 +1373,31 @@ final class BackSessionMacTests: XCTestCase {
     /// Forward from the window's toolbar too: a multi-route stack installs no
     /// toolbar of its own (at root or pushed), a route header's toolbar adds
     /// no disabled Back chevron, and once a bar is held for history, changing
-    /// `navigationHistory` updates the slot while keeping the toolbar attached.
+    /// `navigationHistory` updates the slot (even under a cover) while keeping
+    /// the toolbar attached.
     func testNavigationHistoryNoneWithholdsToolbarAndBackChevron() throws {
         _ = NSApplication.shared
         let source = """
         routes nav
           home "/"
             other "/other"
+            cover "/cover"
 
         component App
           state ways = "none"
-          action pushOther
-            nav = push(nav, "/other")
+          action pushTo(u: string)
+            nav = push(nav, u)
           action offer(w: string)
             ways = w
           view
             main navigationKey=`${top(nav).id}` navigationBack="" navigationHistory=ways width="100%" height="100%"
               for e in stack(nav) key=e.id
-                column navigationKey=`${e.id}` position="absolute" inset=0
+                column navigationKey=`${e.id}` navigationPresentation=(e.url == "/cover" ? "fullscreen" : "") position="absolute" inset=0
                   text e.url
-                  button press=pushOther testId=`push-${e.id}`
+                  button press=pushTo("/other") testId=`push-${e.id}`
                     text "Other"
+                  button press=pushTo("/cover") testId=`cover-${e.id}`
+                    text "Cover"
                   for w in ["back forward", "back", "forward", "none"] key=w
                     button press=offer(w) testId=`${w}-${e.id}`
                       text w
@@ -1413,27 +1417,21 @@ final class BackSessionMacTests: XCTestCase {
             p.press(try XCTUnwrap(p.views.values.first { $0.props["testId"] == "\(prefix)-\(key)" }).id)
         }
         XCTAssertTrue(view.attachWindowToolbar(to: window))
-        XCTAssertFalse(p.navigationHost.oneLocation)
-        XCTAssertFalse(p.navigationHost.backPossible)
-        XCTAssertFalse(p.navigationHost.backInToolbar)
+        XCTAssertFalse(p.navigationHost.oneLocation); XCTAssertFalse(p.navigationHost.backPossible); XCTAssertFalse(p.navigationHost.backInToolbar)
         XCTAssertNil(window.toolbar, "navigationHistory=none installs no toolbar at root")
         try press("push")
-        XCTAssertNotNil(p.navigationHost.pushedRoute)
-        XCTAssertFalse(p.navigationHost.backPossible)
+        XCTAssertNotNil(p.navigationHost.pushedRoute); XCTAssertFalse(p.navigationHost.backPossible)
         XCTAssertNil(window.toolbar, "navigationHistory=none installs no toolbar on a pushed route")
         // Offering history installs the bar and its back/forward group; Forward alone keeps it while ahead.
         try press("back forward")
         let toolbar = try XCTUnwrap(window.toolbar)
         XCTAssertEqual(toolbar.items.map(\.itemIdentifier), [WindowToolbarHost.historyIdentifier])
-        XCTAssertTrue(p.toolbar.backEnabled)
-        XCTAssertFalse(p.toolbar.forwardEnabled)
+        XCTAssertTrue(p.toolbar.backEnabled); XCTAssertFalse(p.toolbar.forwardEnabled)
         XCTAssertTrue(p.navigationHost.goBack())
         try press("forward")
-        XCTAssertFalse(p.navigationHost.backPossible)
-        XCTAssertTrue(p.navigationHost.forwardPossible)
+        XCTAssertFalse(p.navigationHost.backPossible); XCTAssertTrue(p.navigationHost.forwardPossible)
         XCTAssertEqual(toolbar.items.map(\.itemIdentifier), [WindowToolbarHost.historyIdentifier])
-        XCTAssertFalse(p.toolbar.backEnabled)
-        XCTAssertTrue(p.toolbar.forwardEnabled)
+        XCTAssertFalse(p.toolbar.backEnabled); XCTAssertTrue(p.toolbar.forwardEnabled)
         // Withholding history again drops the chevron while keeping the already-held toolbar attached.
         try press("none")
         XCTAssertTrue(window.toolbar === toolbar)
@@ -1441,6 +1439,13 @@ final class BackSessionMacTests: XCTestCase {
         try press("back")
         XCTAssertEqual(toolbar.items.map(\.itemIdentifier), [WindowToolbarHost.backIdentifier])
         XCTAssertFalse(p.toolbar.backEnabled)
+        // Under a fullscreen cover, switching to "none" drops the slot rather than swapping to a disabled Back.
+        try press("back forward"); try press("cover")
+        XCTAssertTrue(p.navigationHost.covered)
+        XCTAssertEqual(toolbar.items.map(\.itemIdentifier), [WindowToolbarHost.historyIdentifier])
+        try press("none")
+        XCTAssertTrue(window.toolbar === toolbar)
+        XCTAssertEqual(toolbar.items.map(\.itemIdentifier), [])
         view.detachWindowToolbar()
 
         // A route header still projects its own toolbar without adding a disabled Back chevron.
@@ -1473,8 +1478,7 @@ final class BackSessionMacTests: XCTestCase {
         XCTAssertTrue(hView.attachWindowToolbar(to: hWindow))
         let headerIds = try XCTUnwrap(hWindow.toolbar).items.map(\.itemIdentifier)
         XCTAssertEqual(headerIds.count, 1)
-        XCTAssertFalse(headerIds.contains(WindowToolbarHost.backIdentifier))
-        XCTAssertFalse(headerIds.contains(WindowToolbarHost.historyIdentifier))
+        XCTAssertFalse(headerIds.contains(WindowToolbarHost.backIdentifier)); XCTAssertFalse(headerIds.contains(WindowToolbarHost.historyIdentifier))
         hView.detachWindowToolbar()
     }
 }
