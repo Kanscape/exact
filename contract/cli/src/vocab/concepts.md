@@ -1133,8 +1133,9 @@ component App
   or submenu column, or on one row (`false` on a row closes it again), and no
   `popovertargetaction="hide"` on those rows. A row that hides its menu, follows a link or
   opens something still closes it. iOS, Android and Linux keep the menu open and redraw its
-  checks after each pick, as the web does; macOS, tvOS and Windows close it, and its next
-  open shows the checks.
+  checks after each pick, as the web does; on Android and Linux a row whose `commandfor` or
+  `popovertarget` names an element closes it, and so does a Linux status item's menu.
+  macOS, tvOS and Windows close it, and its next open shows the checks.
   On iOS a row that hides only its submenu closes the whole menu, and so does a change to
   the image of the bar button that opened it; a long-press menu that a keyboard's menu
   key opened closes at every pick.

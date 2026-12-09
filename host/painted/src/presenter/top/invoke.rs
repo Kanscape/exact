@@ -733,9 +733,11 @@ impl<D: DataSource> Presenter<D> {
 
     /// Whether a pick on `row` leaves the open menu open: `keepsMenuPresented`
     /// on the row, else on the menu it is a row of, as UIKit's attribute of
-    /// that name. Never for a row that follows a link or invokes something,
-    /// nor in a status item's menu, nor on Windows, where the menu takes
-    /// WinUI's `MenuFlyout` look and closes at every pick as it does.
+    /// that name. A link row is a row only by its `press`, which takes the
+    /// place of following the link, as it does on iOS. Never for a row that
+    /// invokes something, nor in a status item's menu, nor on Windows, where
+    /// the menu takes WinUI's `MenuFlyout` look and closes at every pick as
+    /// it does.
     pub(super) fn keeps_open(&self, row: ViewId) -> bool {
         let Some(open) = self.top.open.as_ref().filter(|open| !open.detached) else {
             return false;
@@ -747,7 +749,6 @@ impl<D: DataSource> Presenter<D> {
         let menu = (kernel.node(open.node)).and_then(|m| m.props.bool(PropId::KeepsMenuPresented));
         kernel.node(row).is_some_and(|node| {
             node.props.bool(PropId::KeepsMenuPresented).or(menu) == Some(true)
-                && node.props.link().is_none()
                 && exact_kernel::Invocation::of(kernel, &node).is_none()
         })
     }

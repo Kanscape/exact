@@ -806,12 +806,18 @@ impl<D: DataSource> Presenter<D> {
                 eprintln!("exact: {e}");
             }
         }
-        if keeps {
-            return;
-        }
         // What the surviving row opens once its `press` has run, as HTML
         // resolves a button's invocation after its listeners: a submenu, or
-        // a dialog by `show-modal`, in the menu's place.
+        // a dialog by `show-modal`, in the menu's place. A kept row whose
+        // `press` gave it an invocation closes the menu then.
+        let kernel = self.host.kernel();
+        if keeps {
+            let row = key.and_then(|key| kernel.node_by_key(key));
+            if row.is_none_or(|row| exact_kernel::Invocation::of(kernel, &row).is_none()) {
+                return;
+            }
+            self.close_surface(now_ms);
+        }
         let kernel = self.host.kernel();
         let opens = (key.and_then(|key| kernel.node_by_key(key)))
             .filter(|row| row.props.bool(PropId::Disabled) != Some(true))

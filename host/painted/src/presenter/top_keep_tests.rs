@@ -5,18 +5,22 @@ use super::*;
 use exact_runner::Value;
 
 /// `menu` keeps itself open: Kept (checkable), Refused (`false`), Hides (hides
-/// the menu), Link, Opens (opens `sub`, which says nothing) and Drops (removes
-/// the menu). `plain` says nothing: Unsaid, and Row kept (`true`).
+/// the menu), Link, Opens (opens `sub`, which says nothing), Armed (its
+/// `press` names `sub`) and Drops (removes the menu). `plain` says nothing:
+/// Unsaid, and Row kept (`true`). On Windows every pick closes the menu.
 const APP: &str = r#"component App
   state kept = false
   state said = "nothing"
   state shown = true
+  state armed = ""
   action flip
     kept = !kept
   action say
     said = "said"
   action drop
     shown = false
+  action arm
+    armed = "sub"
   view
     column width="100%" height="100%" align-items="flex-start"
       button popovertarget="menu" testId="open-menu" height=30
@@ -37,6 +41,8 @@ const APP: &str = r#"component App
             text "Link"
           button press=say popovertarget="sub" testId="opens"
             text "Opens"
+          button press=arm popovertarget=armed testId="armed"
+            text "Armed"
           button press=drop testId="drops"
             text "Drops"
       column id="sub" popover="auto" role="menu"
@@ -125,6 +131,7 @@ fn said(p: &Presenter<()>) -> Option<&Value> {
     p.host().runner().slot("said")
 }
 
+#[cfg(not(target_os = "windows"))]
 #[test]
 fn a_kept_pick_leaves_the_menu_open_and_shows_its_new_state() {
     let mut p = windowed();
@@ -140,6 +147,7 @@ fn a_kept_pick_leaves_the_menu_open_and_shows_its_new_state() {
     assert!(!checked(&p, "kept"));
 }
 
+#[cfg(not(target_os = "windows"))]
 #[test]
 fn a_row_of_a_menu_that_says_nothing_keeps_it_open_by_its_own_attribute() {
     let mut p = windowed();
@@ -153,19 +161,34 @@ fn a_row_of_a_menu_that_says_nothing_keeps_it_open_by_its_own_attribute() {
 }
 
 #[test]
-fn rows_that_refuse_hide_follow_a_link_or_open_something_close_the_menu() {
-    for (row, then) in [
-        ("refused", None),
-        ("hides", None),
-        ("link", None),
-        ("opens", Some("sub")),
-    ] {
+fn rows_that_refuse_hide_or_open_something_close_the_menu() {
+    for (row, then) in [("refused", None), ("hides", None), ("opens", Some("sub"))] {
         let mut p = windowed();
         invoke(&mut p, "open-menu");
         choose(&mut p, row);
         assert_eq!(open(&p).as_deref(), then, "{row}");
         assert_eq!(said(&p), Some(&Value::str("said")), "{row}");
     }
+}
+
+/// A link row is a row by its `press`, which runs in place of the link, as
+/// on iOS.
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn a_link_rows_press_keeps_the_menu_open() {
+    let mut p = windowed();
+    invoke(&mut p, "open-menu");
+    choose(&mut p, "link");
+    assert_eq!(open(&p).as_deref(), Some("menu"));
+    assert_eq!(said(&p), Some(&Value::str("said")));
+}
+
+#[test]
+fn a_kept_row_whose_press_names_a_popover_opens_it_in_the_menus_place() {
+    let mut p = windowed();
+    invoke(&mut p, "open-menu");
+    choose(&mut p, "armed");
+    assert_eq!(open(&p).as_deref(), Some("sub"));
 }
 
 #[test]
@@ -183,7 +206,7 @@ fn a_kept_pick_that_removes_the_menu_closes_it() {
     let mut p = windowed();
     invoke(&mut p, "open-menu");
     choose(&mut p, "drops");
-    assert_eq!(open(&p), None);
+    assert!(p.surface().is_none());
 }
 
 #[test]
@@ -198,6 +221,7 @@ fn a_status_items_menu_closes_at_a_kept_pick() {
     assert_eq!(p.host().runner().slot("kept"), Some(&Value::Bool(true)));
 }
 
+#[cfg(not(target_os = "windows"))]
 #[test]
 fn enter_on_a_kept_row_keeps_the_menu_open_and_the_focus_on_the_row() {
     let mut p = windowed();
@@ -214,6 +238,46 @@ fn enter_on_a_kept_row_keeps_the_menu_open_and_the_focus_on_the_row() {
     assert_eq!(open(&p).as_deref(), Some("menu"));
     assert_eq!(focused(&p), id(&p, "kept"));
     assert!(checked(&p, "kept"));
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn a_held_enter_chooses_a_kept_row_once() {
+    let mut p = boot();
+    p.serve_overlays();
+    p.frame();
+    invoke(&mut p, "open-menu");
+    p.hardware_key("ArrowDown", "ArrowDown", true, false);
+    p.hardware_key("ArrowDown", "ArrowDown", false, false);
+    for repeat in [false, true] {
+        p.hardware_key("Enter", "Enter", true, repeat);
+        p.run_commands(|| ());
+    }
+    p.hardware_key("Enter", "Enter", false, false);
+    assert_eq!(open(&p).as_deref(), Some("menu"));
+    assert_eq!(p.host().runner().slot("kept"), Some(&Value::Bool(true)));
+}
+
+/// TalkBack's double tap: an accessibility click on the row, twice.
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn an_accessibility_click_on_a_kept_row_keeps_the_menu_open() {
+    use crate::presenter::access::act;
+    let mut p = windowed();
+    invoke(&mut p, "open-menu");
+    for kept in [true, false] {
+        p.reader_access(1., true);
+        let row = p
+            .access_told()
+            .iter()
+            .find(|n| n.name == "Kept")
+            .unwrap()
+            .id;
+        assert!(p.access_act(row, act::CLICK, 0., 0.));
+        p.run_commands(|| ());
+        assert_eq!(open(&p).as_deref(), Some("menu"));
+        assert_eq!(p.host().runner().slot("kept"), Some(&Value::Bool(kept)));
+    }
 }
 
 /// Desktop Linux paints its menus over the page; on Windows a pick closes

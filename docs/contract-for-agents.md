@@ -7024,8 +7024,9 @@ and an open submenu's header. Two UIKit limits apply on iOS: a row that hides on
 submenu closes the whole menu, and a bar button's menu closes when the button's image
 changes. A long-press menu that a hardware keyboard's menu key opens is an edit menu,
 which UIKit cannot update, so it closes at every pick. Android and Linux also keep the
-menu open and redraw it after each pick; there a row with any `commandfor` or
-`popovertarget` closes it.
+menu open and redraw it after each pick. There a row whose `commandfor` or `popovertarget`
+names an element closes the menu, also when its `press` has just named it. A Linux status
+item's menu is drawn by the desktop and closes at every pick.
 The web already keeps a menu open until a row hides it. macOS, tvOS and Windows close the
 menu at every pick, and it shows the new checks when it opens again.
 
