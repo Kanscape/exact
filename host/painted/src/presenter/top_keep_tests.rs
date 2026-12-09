@@ -6,13 +6,15 @@ use exact_runner::Value;
 
 /// `menu` keeps itself open: Kept (checkable), Refused (`false`), Hides (hides
 /// the menu), Link, Opens (opens `sub`, which says nothing), Armed (its
-/// `press` names `sub`) and Drops (removes the menu). `plain` says nothing:
+/// `press` names `sub`), Arms hide (its `press` names the menu to hide) and
+/// Drops (removes the menu). `plain` says nothing:
 /// Unsaid, and Row kept (`true`). On Windows every pick closes the menu.
 const APP: &str = r#"component App
   state kept = false
   state said = "nothing"
   state shown = true
   state armed = ""
+  state hidden = ""
   action flip
     kept = !kept
   action say
@@ -21,6 +23,8 @@ const APP: &str = r#"component App
     shown = false
   action arm
     armed = "sub"
+  action armHide
+    hidden = "menu"
   view
     column width="100%" height="100%" align-items="flex-start"
       button popovertarget="menu" testId="open-menu" height=30
@@ -43,6 +47,8 @@ const APP: &str = r#"component App
             text "Opens"
           button press=arm popovertarget=armed testId="armed"
             text "Armed"
+          button press=armHide popovertarget=hidden popovertargetaction="hide" testId="arms-hide"
+            text "Arms hide"
           button press=drop testId="drops"
             text "Drops"
       column id="sub" popover="auto" role="menu"
@@ -192,6 +198,14 @@ fn a_kept_row_whose_press_names_a_popover_opens_it_in_the_menus_place() {
 }
 
 #[test]
+fn a_kept_row_whose_press_names_the_menu_to_hide_closes_it() {
+    let mut p = windowed();
+    invoke(&mut p, "open-menu");
+    choose(&mut p, "arms-hide");
+    assert!(p.surface().is_none());
+}
+
+#[test]
 fn a_menus_value_does_not_reach_the_submenu_its_row_opens() {
     let mut p = windowed();
     invoke(&mut p, "open-menu");
@@ -263,20 +277,27 @@ fn a_held_enter_chooses_a_kept_row_once() {
 #[test]
 fn an_accessibility_click_on_a_kept_row_keeps_the_menu_open() {
     use crate::presenter::access::act;
+    use crate::presenter::access::flag;
     let mut p = windowed();
     invoke(&mut p, "open-menu");
+    p.reader_access(1., true);
+    let row = p
+        .access_told()
+        .iter()
+        .find(|n| n.name == "Kept")
+        .unwrap()
+        .id;
     for kept in [true, false] {
-        p.reader_access(1., true);
-        let row = p
-            .access_told()
-            .iter()
-            .find(|n| n.name == "Kept")
-            .unwrap()
-            .id;
         assert!(p.access_act(row, act::CLICK, 0., 0.));
         p.run_commands(|| ());
+        p.reader_access(1., false);
         assert_eq!(open(&p).as_deref(), Some("menu"));
-        assert_eq!(p.host().runner().slot("kept"), Some(&Value::Bool(kept)));
+        let told = p
+            .access_told()
+            .iter()
+            .find(|n| n.id == row)
+            .expect("the same node");
+        assert_eq!(told.flags & flag::CHECKED != 0, kept);
     }
 }
 

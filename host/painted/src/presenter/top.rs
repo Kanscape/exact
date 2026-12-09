@@ -785,7 +785,7 @@ impl<D: DataSource> Presenter<D> {
         let Some(row) = open.plan.rows().nth(index).filter(|r| r.enabled).cloned() else {
             return;
         };
-        let (invoker, point, menu) = (open.invoker, open.point, open.key);
+        let (invoker, point, menu, serial) = (open.invoker, open.point, open.key, open.serial);
         let status = self.top.status.clone().filter(|_| open.detached);
         self.top.exited |= status.is_some() && row.node == EXIT;
         let key = self.host.kernel().node(row.node).map(|node| node.key);
@@ -809,14 +809,22 @@ impl<D: DataSource> Presenter<D> {
         // What the surviving row opens once its `press` has run, as HTML
         // resolves a button's invocation after its listeners: a submenu, or
         // a dialog by `show-modal`, in the menu's place. A kept row whose
-        // `press` gave it an invocation closes the menu then.
+        // `press` gave it an invocation closes the menu then, if the commit
+        // has not closed it already.
         let kernel = self.host.kernel();
         if keeps {
             let row = key.and_then(|key| kernel.node_by_key(key));
             if row.is_none_or(|row| exact_kernel::Invocation::of(kernel, &row).is_none()) {
                 return;
             }
-            self.close_surface(now_ms);
+            if self
+                .top
+                .open
+                .as_ref()
+                .is_some_and(|open| open.serial == serial)
+            {
+                self.close_shape_surface(now_ms, true);
+            }
         }
         let kernel = self.host.kernel();
         let opens = (key.and_then(|key| kernel.node_by_key(key)))

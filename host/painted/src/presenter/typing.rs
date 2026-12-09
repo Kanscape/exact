@@ -780,6 +780,7 @@ impl<D: DataSource> Presenter<D> {
         if repeat
             && matches!(name, "Enter" | " ")
             && (self.top.open.as_ref()).is_some_and(|open| open.kind == top::SurfaceKind::Menu)
+            && !self.surface_leaves_keys()
         {
             return;
         }
