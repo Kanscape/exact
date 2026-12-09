@@ -792,7 +792,10 @@ impl<D: DataSource> Presenter<D> {
         let status = self.top.status.clone().filter(|_| open.detached);
         self.top.exited |= status.is_some() && row.node == EXIT;
         let key = self.host.kernel().node(row.node).map(|node| node.key);
-        self.close_surface(now_ms);
+        let keeps = !row.cancel && self.keeps_open(row.node);
+        if !keeps {
+            self.close_surface(now_ms);
+        }
         if self
             .host
             .runner()
@@ -805,6 +808,9 @@ impl<D: DataSource> Presenter<D> {
             if let Some(e) = error.or(self.after_commit()) {
                 eprintln!("exact: {e}");
             }
+        }
+        if keeps {
+            return;
         }
         // What the surviving row opens once its `press` has run, as HTML
         // resolves a button's invocation after its listeners: a submenu, or
@@ -1423,3 +1429,7 @@ mod invocation_tests;
 #[cfg(test)]
 #[path = "top_section_tests.rs"]
 mod section_tests;
+
+#[cfg(test)]
+#[path = "top_keep_tests.rs"]
+mod keep_tests;
