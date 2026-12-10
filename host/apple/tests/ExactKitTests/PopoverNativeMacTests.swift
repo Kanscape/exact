@@ -707,14 +707,31 @@ final class PopoverNativeMacTests: XCTestCase {
 
         let viewA = try XCTUnwrap(toolbarControl(for: itemA, in: frameRoot))
         let viewB = try XCTUnwrap(toolbarControl(for: itemB, in: frameRoot))
-        let viewC = try XCTUnwrap(toolbarControl(for: itemC, in: frameRoot))
-        XCTAssertNotNil(itemC.view, "authored-ink toolbar button uses a custom item.view")
+        let inkButtonC = try XCTUnwrap(itemC.view as? NSButton, "authored-ink toolbar button uses a custom NSButton item.view")
 
-        /// Simulates the AppKit click sequence on `point`: on mouse-down AppKit closes the
-        /// transient `NSPopover` (invoking `popoverDidClose` while `NSApp.currentEvent == down`),
-        /// and on mouse-up (same `eventNumber`) the clicked toolbar item fires its action.
-        func clickToolbar(at point: NSPoint, eventNumber: Int, dismissing native: NativePopover, invoking target: NodeView?) {
-            native.popover.animates = false
+        func fireToolbarAction(for node: NodeView) throws {
+            let item = try XCTUnwrap(p.toolbar.items[node.id])
+            if let button = item.view as? NSButton {
+                XCTAssertTrue(button.sendAction(button.action, to: button.target), "custom item.view button invokes performInkButton")
+            } else {
+                let action = try XCTUnwrap(item.action)
+                XCTAssertTrue(NSApp.sendAction(action, to: item.target, from: item), "standard NSToolbarItem invokes performItem")
+            }
+        }
+
+        /// Simulates the AppKit click sequence on `point`: on mouse-down AppKit starts closing
+        /// the transient `NSPopover` (`popoverWillClose` fires synchronously while
+        /// `NSApp.currentEvent == down`), optionally animates to `popoverDidClose` after an
+        /// intervening non-click event, and on mouse-up (same `eventNumber`) the clicked toolbar
+        /// item fires its target-action (`performItem` or `performInkButton`).
+        func clickToolbar(
+            at point: NSPoint,
+            eventNumber: Int,
+            dismissing native: NativePopover,
+            animated: Bool = false,
+            invoking target: NodeView?
+        ) throws {
+            native.popover.animates = animated
             let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
                                           timestamp: ProcessInfo.processInfo.systemUptime,
                                           windowNumber: window.windowNumber, context: nil,
@@ -727,18 +744,31 @@ final class PopoverNativeMacTests: XCTestCase {
             _ = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
             XCTAssertEqual(NSApp.currentEvent?.eventNumber, eventNumber)
             if native.popover.isShown { native.popover.close() }
+            if animated {
+                // Advance NSApp.currentEvent to a non-click event before the close animation
+                // finishes so popoverDidClose cannot rely on currentEvent still being leftMouseDown.
+                let moved = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime + 0.005,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               eventNumber: 0, clickCount: 0, pressure: 0)!
+                NSApp.postEvent(moved, atStart: true)
+                _ = NSApp.nextEvent(matching: .mouseMoved, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+                XCTAssertEqual(NSApp.currentEvent?.type, .mouseMoved)
+                gone(native)
+            }
             NSApp.postEvent(up, atStart: true)
             _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
             XCTAssertEqual(NSApp.currentEvent?.eventNumber, eventNumber)
-            if let target { _ = p.toolbar.activate(target) }
+            if let target { try fireToolbarAction(for: target) }
         }
 
-        // 1. Standard NSToolbarItem: clicking the same item while its popover is open leaves it closed.
-        XCTAssertEqual(p.toolbar.activate(btnA), true)
+        // 1. Standard NSToolbarItem with animated close: popoverWillClose captures the click on
+        // mouse-down so even after mouseMoved + animated popoverDidClose, mouse-up leaves popA closed.
+        try fireToolbarAction(for: btnA)
         let nativeA = try XCTUnwrap(p.menus.windowed.first)
         XCTAssertTrue(p.menus.isOpen(popA) && nativeA.popover.isShown)
         let ptA = viewA.convert(NSPoint(x: viewA.bounds.midX, y: viewA.bounds.midY), to: nil)
-        clickToolbar(at: ptA, eventNumber: 71, dismissing: nativeA, invoking: btnA)
+        try clickToolbar(at: ptA, eventNumber: 71, dismissing: nativeA, animated: true, invoking: btnA)
         XCTAssertFalse(p.menus.isOpen(popA), "clicking the open popover's own toolbar item must not reopen it")
 
         // 2. A fresh click (new eventNumber) on the same toolbar item opens it again.
@@ -748,29 +778,35 @@ final class PopoverNativeMacTests: XCTestCase {
                                           eventNumber: 72, clickCount: 1, pressure: 0)!
         NSApp.postEvent(reopenUp, atStart: true)
         _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
-        XCTAssertEqual(p.toolbar.activate(btnA), true)
+        try fireToolbarAction(for: btnA)
         let nativeA2 = try XCTUnwrap(p.menus.windowed.first)
         XCTAssertTrue(p.menus.isOpen(popA) && nativeA2.popover.isShown)
 
         // 3. Clicking a sibling toolbar item closes popA and opens popB.
         let ptB = viewB.convert(NSPoint(x: viewB.bounds.midX, y: viewB.bounds.midY), to: nil)
-        clickToolbar(at: ptB, eventNumber: 73, dismissing: nativeA2, invoking: btnB)
+        try clickToolbar(at: ptB, eventNumber: 73, dismissing: nativeA2, invoking: btnB)
         XCTAssertFalse(p.menus.isOpen(popA))
         let nativeB = try XCTUnwrap(p.menus.windowed.first)
         XCTAssertTrue(p.menus.isOpen(popB) && nativeB.popover.isShown)
 
-        // 4. Clicking empty titlebar space closes popB without marking event 74 as dismissing btnB.
+        // 4. Clicking empty titlebar space hits the titlebar container outside every item control
+        // and closes popB without marking event 74 as dismissing btnB.
         let emptyTitlebarPt = NSPoint(x: 120, y: window.frame.height - 14)
-        clickToolbar(at: emptyTitlebarPt, eventNumber: 74, dismissing: nativeB, invoking: nil)
+        let emptyHit = try XCTUnwrap(frameRoot.hitTest(emptyTitlebarPt), "empty titlebar coordinate must hit a titlebar view")
+        XCTAssertFalse(emptyHit === viewB || emptyHit.isDescendant(of: viewB))
+        XCTAssertFalse(p.toolbar.hits(btnB, view: emptyHit, at: emptyTitlebarPt))
+        XCTAssertFalse(p.toolbar.hits(btnB, view: frameRoot, at: emptyTitlebarPt), "an ancestor container hit outside control bounds must not match")
+        try clickToolbar(at: emptyTitlebarPt, eventNumber: 74, dismissing: nativeB, invoking: nil)
         XCTAssertFalse(p.menus.isOpen(popB))
         XCTAssertNotEqual(p.menus.dismissedByClick?.click, 74)
 
-        // 5. Custom-view toolbar item (`item.view != nil`): clicking it while open leaves popC closed.
-        XCTAssertEqual(p.toolbar.activate(btnC), true)
+        // 5. Custom-view toolbar item (`item.view != nil`, `performInkButton`): clicking it while
+        // open leaves popC closed through both animated dismissal and `performInkButton`.
+        try fireToolbarAction(for: btnC)
         let nativeC = try XCTUnwrap(p.menus.windowed.first)
         XCTAssertTrue(p.menus.isOpen(popC) && nativeC.popover.isShown)
-        let ptC = viewC.convert(NSPoint(x: viewC.bounds.midX, y: viewC.bounds.midY), to: nil)
-        clickToolbar(at: ptC, eventNumber: 75, dismissing: nativeC, invoking: btnC)
+        let ptC = inkButtonC.convert(NSPoint(x: inkButtonC.bounds.midX, y: inkButtonC.bounds.midY), to: nil)
+        try clickToolbar(at: ptC, eventNumber: 75, dismissing: nativeC, animated: true, invoking: btnC)
         XCTAssertFalse(p.menus.isOpen(popC), "clicking a custom-view toolbar item whose popover is open must not reopen it")
     }
 }
