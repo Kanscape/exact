@@ -619,5 +619,159 @@ final class PopoverNativeMacTests: XCTestCase {
         XCTAssertNil(native.positioning, "clearing position-area returns to the toolbar-item anchor")
         native.popover.animates = false
     }
+
+    /// Clicking the window toolbar item whose transient `NSPopover` is already open
+    /// must leave it closed rather than reopening it on mouse-up, while a click on a
+    /// sibling toolbar item closes the first popover and opens the second.
+    func testToolbarPopoverClickOnSameInvokerDismissesWithoutReopening() throws {
+        _ = NSApplication.shared
+        let p = Presenter()
+        let window = NSWindow(contentRect: NSRect(x: 240, y: 200, width: 520, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        p.viewport.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
+        window.contentView = p.viewport
+        window.orderFrontRegardless()
+        defer { p.reset(); window.close() }
+        p.apply(wireBatch([
+            ["op": "create", "id": 1, "kind": "view", "props": ["navigationBack": "back", "navigationKey": "a"]],
+            ["op": "create", "id": 20, "kind": "view", "props": ["navigationKey": "a"]],
+            ["op": "create", "id": 10, "kind": "view", "props": ["semanticTag": "header"]],
+            ["op": "create", "id": 11, "kind": "text", "props": ["text": "Reader", "accessibilityRole": "heading", "accessibilityHeadingLevel": "1"]],
+            ["op": "create", "id": 2, "kind": "button", "handlers": ["press"], "props": ["popovertarget": "pop-a", "accessibilityLabel": "Contents"]],
+            ["op": "create", "id": 3, "kind": "image", "props": ["symbolName": "list.bullet"]],
+            ["op": "create", "id": 6, "kind": "button", "handlers": ["press"], "props": ["popovertarget": "pop-b", "accessibilityLabel": "Search"]],
+            ["op": "create", "id": 7, "kind": "image", "props": ["symbolName": "magnifyingglass"]],
+            ["op": "create", "id": 12, "kind": "button", "handlers": ["press"],
+             "props": ["popovertarget": "pop-c", "accessibilityLabel": "Style"],
+             "style": ["text_color": [0.0, 122.0, 255.0, 255.0], "written": ["text_color"]]],
+            ["op": "create", "id": 13, "kind": "text", "props": ["text": "Style"]],
+            ["op": "create", "id": 15, "kind": "view", "props": [:]],
+            ["op": "create", "id": 4, "kind": "view", "props": ["id": "pop-a", "popover": "auto"]],
+            ["op": "create", "id": 5, "kind": "text", "props": ["text": "Chapters"]],
+            ["op": "create", "id": 8, "kind": "view", "props": ["id": "pop-b", "popover": "auto"]],
+            ["op": "create", "id": 9, "kind": "text", "props": ["text": "Find"]],
+            ["op": "create", "id": 14, "kind": "view", "props": ["id": "pop-c", "popover": "auto"]],
+            ["op": "create", "id": 16, "kind": "text", "props": ["text": "Theme"]],
+            ["op": "children", "id": 2, "ids": [3]],
+            ["op": "children", "id": 6, "ids": [7]],
+            ["op": "children", "id": 12, "ids": [13]],
+            ["op": "children", "id": 10, "ids": [11, 2, 6, 12]],
+            ["op": "children", "id": 4, "ids": [5]],
+            ["op": "children", "id": 8, "ids": [9]],
+            ["op": "children", "id": 14, "ids": [16]],
+            ["op": "children", "id": 20, "ids": [10, 15, 4, 8, 14]],
+            ["op": "children", "id": 1, "ids": [20]],
+            ["op": "roots", "ids": [1]],
+            ["op": "frame", "id": 1, "x": 0.0, "y": 0.0, "w": 520.0, "h": 320.0],
+            ["op": "frame", "id": 20, "x": 0.0, "y": 0.0, "w": 520.0, "h": 320.0],
+            ["op": "frame", "id": 10, "x": 0.0, "y": 0.0, "w": 520.0, "h": 44.0],
+            ["op": "frame", "id": 11, "x": 16.0, "y": 10.0, "w": 80.0, "h": 24.0],
+            ["op": "frame", "id": 2, "x": 200.0, "y": 6.0, "w": 36.0, "h": 32.0],
+            ["op": "frame", "id": 3, "x": 0.0, "y": 0.0, "w": 20.0, "h": 20.0],
+            ["op": "frame", "id": 6, "x": 244.0, "y": 6.0, "w": 36.0, "h": 32.0],
+            ["op": "frame", "id": 7, "x": 0.0, "y": 0.0, "w": 20.0, "h": 20.0],
+            ["op": "frame", "id": 12, "x": 288.0, "y": 6.0, "w": 64.0, "h": 32.0],
+            ["op": "frame", "id": 13, "x": 0.0, "y": 0.0, "w": 48.0, "h": 20.0],
+            ["op": "frame", "id": 15, "x": 0.0, "y": 44.0, "w": 520.0, "h": 276.0],
+            ["op": "frame", "id": 4, "x": 0.0, "y": 0.0, "w": 160.0, "h": 60.0],
+            ["op": "frame", "id": 5, "x": 0.0, "y": 0.0, "w": 140.0, "h": 24.0],
+            ["op": "frame", "id": 8, "x": 0.0, "y": 0.0, "w": 160.0, "h": 60.0],
+            ["op": "frame", "id": 9, "x": 0.0, "y": 0.0, "w": 140.0, "h": 24.0],
+            ["op": "frame", "id": 14, "x": 0.0, "y": 0.0, "w": 160.0, "h": 60.0],
+            ["op": "frame", "id": 16, "x": 0.0, "y": 0.0, "w": 140.0, "h": 24.0],
+        ]))
+        XCTAssertTrue(p.toolbar.attach(to: window))
+        window.layoutIfNeeded()
+        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05))
+
+        let btnA = try XCTUnwrap(p.views[2]), popA = try XCTUnwrap(p.views[4])
+        let btnB = try XCTUnwrap(p.views[6]), popB = try XCTUnwrap(p.views[8])
+        let btnC = try XCTUnwrap(p.views[12]), popC = try XCTUnwrap(p.views[14])
+        let itemA = try XCTUnwrap(p.toolbar.items[btnA.id])
+        let itemB = try XCTUnwrap(p.toolbar.items[btnB.id])
+        let itemC = try XCTUnwrap(p.toolbar.items[btnC.id])
+        let frameRoot = try XCTUnwrap(window.contentView?.superview)
+
+        func toolbarControl(for item: NSToolbarItem, in root: NSView) -> NSView? {
+            if let view = item.view { return view }
+            var stack: [NSView] = [root]
+            while let cur = stack.popLast() {
+                if let control = cur as? NSControl, control.tag == item.tag,
+                   control.action == item.action, control.target === item.target {
+                    return control
+                }
+                stack.append(contentsOf: cur.subviews)
+            }
+            return nil
+        }
+
+        let viewA = try XCTUnwrap(toolbarControl(for: itemA, in: frameRoot))
+        let viewB = try XCTUnwrap(toolbarControl(for: itemB, in: frameRoot))
+        let viewC = try XCTUnwrap(toolbarControl(for: itemC, in: frameRoot))
+        XCTAssertNotNil(itemC.view, "authored-ink toolbar button uses a custom item.view")
+
+        /// Simulates the AppKit click sequence on `point`: on mouse-down AppKit closes the
+        /// transient `NSPopover` (invoking `popoverDidClose` while `NSApp.currentEvent == down`),
+        /// and on mouse-up (same `eventNumber`) the clicked toolbar item fires its action.
+        func clickToolbar(at point: NSPoint, eventNumber: Int, dismissing native: NativePopover, invoking target: NodeView?) {
+            native.popover.animates = false
+            let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: eventNumber, clickCount: 1, pressure: 1)!
+            let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime + 0.01,
+                                        windowNumber: window.windowNumber, context: nil,
+                                        eventNumber: eventNumber, clickCount: 1, pressure: 0)!
+            NSApp.postEvent(down, atStart: true)
+            _ = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+            XCTAssertEqual(NSApp.currentEvent?.eventNumber, eventNumber)
+            if native.popover.isShown { native.popover.close() }
+            NSApp.postEvent(up, atStart: true)
+            _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+            XCTAssertEqual(NSApp.currentEvent?.eventNumber, eventNumber)
+            if let target { _ = p.toolbar.activate(target) }
+        }
+
+        // 1. Standard NSToolbarItem: clicking the same item while its popover is open leaves it closed.
+        XCTAssertEqual(p.toolbar.activate(btnA), true)
+        let nativeA = try XCTUnwrap(p.menus.windowed.first)
+        XCTAssertTrue(p.menus.isOpen(popA) && nativeA.popover.isShown)
+        let ptA = viewA.convert(NSPoint(x: viewA.bounds.midX, y: viewA.bounds.midY), to: nil)
+        clickToolbar(at: ptA, eventNumber: 71, dismissing: nativeA, invoking: btnA)
+        XCTAssertFalse(p.menus.isOpen(popA), "clicking the open popover's own toolbar item must not reopen it")
+
+        // 2. A fresh click (new eventNumber) on the same toolbar item opens it again.
+        let reopenUp = NSEvent.mouseEvent(with: .leftMouseUp, location: ptA, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime + 0.05,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 72, clickCount: 1, pressure: 0)!
+        NSApp.postEvent(reopenUp, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+        XCTAssertEqual(p.toolbar.activate(btnA), true)
+        let nativeA2 = try XCTUnwrap(p.menus.windowed.first)
+        XCTAssertTrue(p.menus.isOpen(popA) && nativeA2.popover.isShown)
+
+        // 3. Clicking a sibling toolbar item closes popA and opens popB.
+        let ptB = viewB.convert(NSPoint(x: viewB.bounds.midX, y: viewB.bounds.midY), to: nil)
+        clickToolbar(at: ptB, eventNumber: 73, dismissing: nativeA2, invoking: btnB)
+        XCTAssertFalse(p.menus.isOpen(popA))
+        let nativeB = try XCTUnwrap(p.menus.windowed.first)
+        XCTAssertTrue(p.menus.isOpen(popB) && nativeB.popover.isShown)
+
+        // 4. Clicking empty titlebar space closes popB without marking event 74 as dismissing btnB.
+        let emptyTitlebarPt = NSPoint(x: 120, y: window.frame.height - 14)
+        clickToolbar(at: emptyTitlebarPt, eventNumber: 74, dismissing: nativeB, invoking: nil)
+        XCTAssertFalse(p.menus.isOpen(popB))
+        XCTAssertNotEqual(p.menus.dismissedByClick?.click, 74)
+
+        // 5. Custom-view toolbar item (`item.view != nil`): clicking it while open leaves popC closed.
+        XCTAssertEqual(p.toolbar.activate(btnC), true)
+        let nativeC = try XCTUnwrap(p.menus.windowed.first)
+        XCTAssertTrue(p.menus.isOpen(popC) && nativeC.popover.isShown)
+        let ptC = viewC.convert(NSPoint(x: viewC.bounds.midX, y: viewC.bounds.midY), to: nil)
+        clickToolbar(at: ptC, eventNumber: 75, dismissing: nativeC, invoking: btnC)
+        XCTAssertFalse(p.menus.isOpen(popC), "clicking a custom-view toolbar item whose popover is open must not reopen it")
+    }
 }
 #endif

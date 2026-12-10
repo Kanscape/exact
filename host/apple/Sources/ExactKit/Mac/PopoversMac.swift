@@ -503,7 +503,9 @@ extension MenuHost {
         if let entry = entries.first(where: { $0.native === native }) {
             if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type), let source = entry.source,
                let hit = event.window?.contentView?.superview?.hitTest(event.locationInWindow),
-               contains(source, hit) || presenter?.statusItems.button(for: source).map({ contains($0, hit) }) == true {
+               contains(source, hit)
+                   || presenter?.statusItems.button(for: source).map({ contains($0, hit) }) == true
+                   || presenter?.toolbar.hits(source, view: hit) == true {
                 dismissedByClick = (ObjectIdentifier(source), event.eventNumber)
             }
             close(entry.popover, restoreFocus: false)
