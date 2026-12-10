@@ -808,6 +808,38 @@ final class PopoverNativeMacTests: XCTestCase {
         let ptC = inkButtonC.convert(NSPoint(x: inkButtonC.bounds.midX, y: inkButtonC.bounds.midY), to: nil)
         try clickToolbar(at: ptC, eventNumber: 75, dismissing: nativeC, animated: true, invoking: btnC)
         XCTAssertFalse(p.menus.isOpen(popC), "clicking a custom-view toolbar item whose popover is open must not reopen it")
+
+        // 6. A fresh click arriving while an animated close is still finishing must not be
+        // overwritten into `dismissedByClick` when `popoverDidClose` lands.
+        try fireToolbarAction(for: btnA)
+        let nativeA3 = try XCTUnwrap(p.menus.windowed.first)
+        XCTAssertTrue(p.menus.isOpen(popA) && nativeA3.popover.isShown)
+        nativeA3.popover.animates = true
+        let closeDown = NSEvent.mouseEvent(with: .leftMouseDown, location: ptA, modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime + 0.10,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           eventNumber: 76, clickCount: 1, pressure: 1)!
+        NSApp.postEvent(closeDown, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+        nativeA3.popover.close()
+        XCTAssertEqual(p.menus.dismissedByClick?.click, 76, "popoverWillClose records the dismissing click")
+        // Fresh click begins on the same toolbar item before the animated close reaches popoverDidClose.
+        let freshDown = NSEvent.mouseEvent(with: .leftMouseDown, location: ptA, modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime + 0.11,
+                                           windowNumber: window.windowNumber, context: nil,
+                                           eventNumber: 77, clickCount: 1, pressure: 1)!
+        NSApp.postEvent(freshDown, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseDown, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+        gone(nativeA3)
+        XCTAssertEqual(p.menus.dismissedByClick?.click, 76, "popoverDidClose must not overwrite dismissedByClick with the fresh click")
+        let freshUp = NSEvent.mouseEvent(with: .leftMouseUp, location: ptA, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime + 0.12,
+                                         windowNumber: window.windowNumber, context: nil,
+                                         eventNumber: 77, clickCount: 1, pressure: 0)!
+        NSApp.postEvent(freshUp, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date().addingTimeInterval(0.1), inMode: .default, dequeue: true)
+        try fireToolbarAction(for: btnA)
+        XCTAssertTrue(p.menus.isOpen(popA), "the fresh click must reopen popA")
     }
 }
 #endif

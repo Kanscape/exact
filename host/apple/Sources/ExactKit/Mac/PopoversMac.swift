@@ -515,11 +515,10 @@ extension MenuHost {
     }
     /// AppKit says `native` has gone. Closed by AppKit itself (a click
     /// elsewhere, another window, the app left), the page's popover closes
-    /// with it; a click on its own invoker did it without pressing the
-    /// invoker, and where that press is still to come it opens nothing.
+    /// with it; any invoker click was already captured in `willClose(_:)` so
+    /// a fresh click arriving before `popoverDidClose` is never suppressed.
     func closed(_ native: NativePopover) {
         if let entry = entries.first(where: { $0.native === native }) {
-            willClose(native)
             close(entry.popover, restoreFocus: false)
         }
         native.finish()
